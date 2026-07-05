@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>SOC Tier 1 Triage Simulator — TICKET #4471</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+
+:root{
+  --ink:#0D1117;
+  --panel:#151B24;
+  --panel-raised:#1C2530;
+  --panel-hi:#232E3C;
+  --border:#2A3441;
+  --text:#E6EAF0;
+  --muted:#8B96A5;
+  --faint:#5C6673;
+  --critical:#E5484D;
+  --warning:#F2A93B;
+  --info:#4CC9F0;
+  --success:#3FB950;
+  --success-dim:#1E3A26;
+  --critical-dim:#3A1E20;
+  --warning-dim:#3A2E16;
+}
+*{box-sizing:border-box;}
+body{
+  margin:0;
+  background:var(--ink);
+  color:var(--text);
+  font-family:'IBM Plex Sans',sans-serif;
+  padding:24px;
+  min-height:100vh;
+}
+.wrap{max-width:1120px;margin:0 auto;}
+
+/* ===== Header / case bar ===== */
+.casebar{
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:10px;
+  padding:16px 20px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:16px;
+  flex-wrap:wrap;
+  margin-bottom:18px;
+}
+.casebar .id{
+  font-family:'Space Grotesk',sans-serif;
+  font-size:20px;
+  font-weight:700;
+  letter-spacing:0.3px;
+}
+.casebar .id span{color:var(--faint);font-weight:500;font-size:13px;display:block;font-family:'IBM Plex Mono',monospace;letter-spacing:0.5px;margin-bottom:2px;}
+.casebar-right{display:flex;gap:22px;align-items:center;flex-wrap:wrap;}
+.stat{text-align:right;}
+.stat .label{font-size:10px;color:var(--faint);text-transform:uppercase;letter-spacing:1px;font-family:'IBM Plex Mono',monospace;}
+.stat .value{font-family:'IBM Plex Mono',monospace;font-size:15px;font-weight:600;}
+.sev-badge{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:12px;
+  font-weight:600;
+  padding:5px 10px;
+  border-radius:6px;
+  letter-spacing:0.5px;
+  background:var(--panel-raised);
+  color:var(--muted);
+  border:1px solid var(--border);
+  transition:all .3s ease;
+}
+.sev-badge.set{background:var(--critical-dim);color:var(--critical);border-color:var(--critical);}
+
+/* ===== Layout ===== */
+.grid{display:grid;grid-template-columns:1.35fr 1fr;gap:18px;}
+@media (max-width:860px){.grid{grid-template-columns:1fr;}}
+
+.panel{
+  background:var(--panel);
+  border:1px solid var(--border);
+  border-radius:10px;
+  overflow:hidden;
+}
+.panel-head{
+  padding:12px 16px;
+  border-bottom:1px solid var(--border);
+  font-family:'Space Grotesk',sans-serif;
+  font-size:13px;
+  font-weight:600;
+  letter-spacing:0.4px;
+  text-transform:uppercase;
+  color:var(--muted);
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+}
+.panel-body{padding:16px;}
+
+/* ===== Tabs ===== */
+.tabs{display:flex;gap:2px;background:var(--panel-raised);border-bottom:1px solid var(--border);overflow-x:auto;}
+.tab{
+  padding:11px 15px;
+  font-size:12.5px;
+  font-family:'IBM Plex Mono',monospace;
+  color:var(--muted);
+  cursor:pointer;
+  border-bottom:2px solid transparent;
+  white-space:nowrap;
+  user-select:none;
+  transition:.15s;
+}
+.tab:hover{color:var(--text);}
+.tab.active{color:var(--info);border-bottom-color:var(--info);background:var(--panel);}
+.tab .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--faint);margin-right:6px;}
+.tab.viewed .dot{background:var(--success);}
+
+.evidence{min-height:340px;}
+.evidence-block{font-size:13.5px;line-height:1.6;}
+.evidence-block h4{margin:0 0 8px;font-family:'Space Grotesk',sans-serif;font-size:14px;color:var(--text);}
+.mono{
+  font-family:'IBM Plex Mono',monospace;
+  background:var(--ink);
+  border:1px solid var(--border);
+  border-radius:6px;
+  padding:12px 14px;
+  font-size:12.5px;
+  line-height:1.7;
+  overflow-x:auto;
+  white-space:pre;
+  color:#C7D0DC;
+}
+.flag{color:var(--critical);}
+.flag-warn{color:var(--warning);}
+.flag-ok{color:var(--success);}
+.hl{background:rgba(229,72,77,0.15);border-bottom:1px dashed var(--critical);padding:0 2px;}
+.email-frame{border:1px solid var(--border);border-radius:6px;overflow:hidden;}
+.email-hdr{background:var(--panel-raised);padding:10px 14px;font-size:12.5px;border-bottom:1px solid var(--border);}
+.email-hdr div{margin-bottom:3px;}
+.email-hdr b{color:var(--muted);display:inline-block;width:52px;font-weight:500;}
+.email-body{padding:16px;font-size:13.5px;line-height:1.7;background:#10151d;}
+.email-body .btn-fake{
+  display:inline-block;margin-top:10px;padding:8px 18px;background:#2255cc;color:#fff;border-radius:4px;font-size:13px;
+}
+.tag{display:inline-block;font-family:'IBM Plex Mono',monospace;font-size:10.5px;padding:2px 7px;border-radius:4px;margin-left:6px;vertical-align:middle;}
+.tag-fail{background:var(--critical-dim);color:var(--critical);}
+.tag-pass{background:var(--success-dim);color:var(--success);}
+
+/* ===== Confidence meter ===== */
+.meter-wrap{padding:14px 16px;border-top:1px solid var(--border);}
+.meter-label{display:flex;justify-content:space-between;font-size:11px;font-family:'IBM Plex Mono',monospace;color:var(--muted);margin-bottom:6px;}
+.meter-track{height:8px;background:var(--panel-raised);border-radius:4px;overflow:hidden;border:1px solid var(--border);}
+.meter-fill{height:100%;width:0%;background:linear-gradient(90deg,var(--info),var(--critical));transition:width .6s cubic-bezier(.4,0,.2,1);}
+.evidence-count{font-size:11px;color:var(--faint);font-family:'IBM Plex Mono',monospace;margin-top:6px;}
+
+/* ===== Decision panel ===== */
+.progress-dots{display:flex;gap:6px;padding:14px 16px 0;}
+.pdot{width:26px;height:4px;border-radius:2px;background:var(--panel-raised);}
+.pdot.done{background:var(--success);}
+.pdot.current{background:var(--info);}
+
+.q-title{font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:600;margin:14px 16px 4px;}
+.q-sub{font-size:12px;color:var(--muted);margin:0 16px 14px;}
+.opts{display:flex;flex-direction:column;gap:8px;padding:0 16px 16px;}
+.opt{
+  text-align:left;
+  background:var(--panel-raised);
+  border:1px solid var(--border);
+  color:var(--text);
+  padding:11px 13px;
+  border-radius:8px;
+  font-size:13px;
+  font-family:'IBM Plex Sans',sans-serif;
+  cursor:pointer;
+  transition:.15s;
+  display:flex;
+  align-items:flex-start;
+  gap:10px;
+}
+.opt:hover{border-color:var(--info);background:var(--panel-hi);}
+.opt.selected{border-color:var(--info);background:var(--panel-hi);}
+.opt .chk{
+  flex:0 0 16px;height:16px;width:16px;border-radius:4px;border:1.5px solid var(--faint);margin-top:1px;
+  display:flex;align-items:center;justify-content:center;font-size:11px;color:transparent;
+}
+.opt.selected .chk{background:var(--info);border-color:var(--info);color:#08131c;}
+.opt.correct{border-color:var(--success);background:var(--success-dim);}
+.opt.correct .chk{background:var(--success);border-color:var(--success);color:#08131c;}
+.opt.incorrect{border-color:var(--critical);background:var(--critical-dim);}
+.opt.incorrect .chk{background:var(--critical);border-color:var(--critical);color:#fff;}
+.opt.disabled{cursor:default;}
+.opt.radio .chk{border-radius:50%;}
+
+.action-row{padding:4px 16px 16px;display:flex;gap:10px;justify-content:flex-end;}
+.btn{
+  font-family:'IBM Plex Mono',monospace;
+  font-size:12.5px;
+  font-weight:600;
+  padding:9px 18px;
+  border-radius:7px;
+  border:1px solid var(--border);
+  background:var(--panel-raised);
+  color:var(--faint);
+  cursor:not-allowed;
+  letter-spacing:0.3px;
+  transition:.15s;
+}
+.btn.ready{cursor:pointer;background:var(--info);color:#08131c;border-color:var(--info);}
+.btn.ready:hover{filter:brightness(1.1);}
+.btn.secondary{background:transparent;color:var(--muted);cursor:pointer;}
+.btn.secondary:hover{color:var(--text);border-color:var(--muted);}
+
+.feedback{
+  margin:0 16px 16px;
+  border-radius:8px;
+  padding:13px 14px;
+  font-size:13px;
+  line-height:1.55;
+  border:1px solid var(--border);
+  background:var(--panel-raised);
+  display:none;
+}
+.feedback.show{display:block;animation:fadein .3s ease;}
+.feedback .fh{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:12.5px;margin-bottom:4px;display:flex;align-items:center;gap:6px;}
+.feedback.good{border-color:var(--success);}
+.feedback.good .fh{color:var(--success);}
+.feedback.mixed{border-color:var(--warning);}
+.feedback.mixed .fh{color:var(--warning);}
+@keyframes fadein{from{opacity:0;transform:translateY(-4px);}to{opacity:1;transform:translateY(0);}}
+
+/* ===== Final debrief ===== */
+.debrief{padding:20px;}
+.score-hero{text-align:center;margin-bottom:22px;}
+.score-hero .num{font-family:'Space Grotesk',sans-serif;font-size:48px;font-weight:700;line-height:1;}
+.score-hero .of{font-size:14px;color:var(--muted);font-family:'IBM Plex Mono',monospace;margin-top:4px;}
+.score-hero .verdict{margin-top:10px;font-size:14px;color:var(--muted);max-width:440px;margin-left:auto;margin-right:auto;}
+.phase-list{display:flex;flex-direction:column;gap:10px;}
+.phase{background:var(--panel-raised);border:1px solid var(--border);border-radius:8px;padding:12px 14px;}
+.phase .ph-title{font-family:'IBM Plex Mono',monospace;font-size:11px;color:var(--info);letter-spacing:0.5px;text-transform:uppercase;margin-bottom:4px;}
+.phase .ph-body{font-size:13px;line-height:1.55;color:var(--text);}
+.restart-row{text-align:center;margin-top:22px;}
+
+.hint{font-size:11.5px;color:var(--faint);padding:10px 16px 0;font-style:italic;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="casebar">
+    <div class="id"><span>SIEM ESCALATION · QUEUE: TIER 1</span>TICKET #4471 — Anomalous Login Following Reported Phishing Email</div>
+    <div class="casebar-right">
+      <div class="stat"><div class="label">Analyst</div><div class="value">You</div></div>
+      <div class="stat"><div class="label">Case Clock</div><div class="value" id="clock">00:00</div></div>
+      <div class="sev-badge" id="sevBadge">SEVERITY: TBD</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <!-- EVIDENCE PANEL -->
+    <div class="panel">
+      <div class="panel-head">Evidence Console</div>
+      <div class="tabs" id="tabs"></div>
+      <div class="panel-body evidence" id="evidenceBody"></div>
+      <div class="meter-wrap">
+        <div class="meter-label"><span>DETECTION CONFIDENCE</span><span id="meterPct">0%</span></div>
+        <div class="meter-track"><div class="meter-fill" id="meterFill"></div></div>
+        <div class="evidence-count" id="evCount">Evidence reviewed: 0 / 5 tabs</div>
+      </div>
+    </div>
+
+    <!-- DECISION PANEL -->
+    <div class="panel">
+      <div class="panel-head"><span>Triage Decision</span><span id="stepLabel" style="font-family:'IBM Plex Mono',monospace;font-weight:400;">Step 1 / 5</span></div>
+      <div class="progress-dots" id="dots"></div>
+      <div id="questionArea"></div>
+    </div>
+  </div>
+
+  <div class="panel" id="debriefPanel" style="display:none;margin-top:18px;">
+    <div class="panel-head">Case Debrief</div>
+    <div class="debrief" id="debriefBody"></div>
+  </div>
+
+</div>
+
+<script>
+/* ================= SCENARIO DATA ================= */
+const tabs = [
+  {
+    id:'alert', label:'SIEM ALERT',
+    html:`<div class="evidence-block">
+      <h4>Correlation Alert — Rule: <span class="flag">Impossible Travel + New Device</span></h4>
+      <div class="mono">Alert ID     : SIEM-88213
+Rule         : Impossible Travel (login velocity)
+User         : jellis@meridianfg.com  (Jordan Ellis, Accounts Payable Specialist)
+Trigger      : 2 successful logins, 38 min apart, 7,900 km distance
+Related feed : User submitted "Report Phishing" 12 min before alert fired
+Asset        : JELLIS-LAPTOP (managed, non-VIP)
+Priority     : Medium (auto) — pending analyst review</div>
+      <p style="margin-top:12px;color:var(--muted);font-size:12.5px;">This alert fired automatically because it correlates a user-reported phishing email with a login-velocity anomaly. Review the other tabs before making a triage call.</p>
+    </div>`
+  },
+  {
+    id:'email', label:'REPORTED EMAIL',
+    html:`<div class="evidence-block">
+      <h4>Message reported by Jordan Ellis via "Report Phishing" button</h4>
+      <div class="email-frame">
+        <div class="email-hdr">
+          <div><b>From:</b> IT Service Desk &lt;it-support@corp-secure-helpdesk.com&gt;</div>
+          <div><b>To:</b> jellis@meridianfg.com</div>
+          <div><b>Subject:</b> Action Required: Your Password Expires in 24 Hours</div>
+        </div>
+        <div class="email-body">
+          <p>Dear Jordan,</p>
+          <p>Our records show your network password will <span class="hl">expire within 24 hours</span>. To avoid losing access to your mailbox and finance systems, please verify your credentials immediately using the secure link below.</p>
+          <p><span class="btn-fake">Verify My Password</span></p>
+          <p style="font-size:11.5px;color:#7d8896;">Link target (hover-text): hxxp://corp-secure-helpdesk[.]com/reset?u=jellis</p>
+          <p>Failure to act within 24 hours will result in <span class="hl">automatic account suspension</span>.</p>
+          <p>IT Service Desk<br>Meridian Financial Group</p>
+        </div>
+      </div>
+      <p style="margin-top:12px;font-size:12.5px;color:var(--muted);">The organization's real domain is <b>meridianfg.com</b>. Compare it carefully to the sender domain above.</p>
+    </div>`
+  },
+  {
+    id:'headers', label:'MESSAGE HEADERS',
+    html:`<div class="evidence-block">
+      <h4>Raw header excerpt</h4>
+      <div class="mono">Return-Path:  &lt;bounce@mail-delivery-corpsec.ru&gt;
+From:         "IT Service Desk" &lt;it-support@corp-secure-helpdesk.com&gt;
+Reply-To:     helpdesk.reply@corp-secure-helpdesk.com
+Received:     from mx1.corp-secure-helpdesk.com (185.220.101.44)
+SPF:          <span class="flag">FAIL</span>  <span class="tag tag-fail">spf=fail</span>
+DKIM:         <span class="flag">none</span>   <span class="tag tag-fail">dkim=none</span>
+DMARC:        <span class="flag">FAIL</span>  <span class="tag tag-fail">dmarc=fail</span>
+Sending IP rep: <span class="flag">Flagged</span> — seen in 14 phishing campaigns (last 30d)</div>
+      <p style="margin-top:12px;font-size:12.5px;color:var(--muted);">Return-Path domain, sender domain, and reply-to domain all differ from each other and from meridianfg.com. All three authentication checks fail.</p>
+    </div>`
+  },
+  {
+    id:'logins', label:'LOGIN LOGS',
+    html:`<div class="evidence-block">
+      <h4>Authentication log — jellis@meridianfg.com</h4>
+      <div class="mono">09:14:02 UTC  SUCCESS  Columbus, OH, US     Corp VPN     Device: known   MFA: known device (no prompt)
+09:47:55 UTC  SUCCESS  Bucharest, Romania   Residential ISP  Device: <span class="flag">unrecognized</span>  MFA: push sent
+09:48:31 UTC  <span class="flag">ACCEPTED</span> MFA push accepted (36 sec after send)
+09:52:10 UTC  Mailbox rule created: "Move messages containing 'invoice','wire','payment' to folder .Archive.RSS and forward to a.petrov.fin@gmail.com"
+10:03:44 UTC  SUCCESS  Bucharest, Romania   Residential ISP  Device: unrecognized  Access: Finance SharePoint site</div>
+      <p style="margin-top:12px;font-size:12.5px;color:var(--muted);">Jordan's normal work hours are 08:00–17:00 Eastern (Columbus, OH). Travel from Columbus to Bucharest in 38 minutes is not physically possible — this is the classic "impossible travel" signature.</p>
+    </div>`
+  },
+  {
+    id:'user', label:'USER STATEMENT',
+    html:`<div class="evidence-block">
+      <h4>Analyst call with Jordan Ellis (transcript excerpt)</h4>
+      <div class="mono">"I got that password-expiry email around 9:40 and clicked
+the link because I was worried about losing access before
+a payment deadline. It took me to a login page that looked
+normal, so I typed my username, password, and then approved
+a push notification because I figured it was just the
+system asking me to confirm the reset.
+
+I did NOT create any mailbox rule. I don't recognize the
+Gmail address in your logs. I'm still logged into my laptop
+right now in Columbus."</div>
+      <p style="margin-top:12px;font-size:12.5px;color:var(--muted);">Jordan confirms entering credentials on the linked page and approving an MFA push he didn't fully understand, then denies creating the forwarding rule.</p>
+    </div>`
+  }
+];
+
+const questions = [
+  {
+    title:'Step 1 — Initial Triage Call',
+    sub:'Based on the alert, email, and headers reviewed so far — what is your triage determination?',
+    type:'single',
+    options:[
+      {text:'False positive — this is just a routine password-expiry notice confusing the user.', correct:false,
+        fb:'Not quite. The sender domain, Return-Path, and Reply-To all differ from meridianfg.com, and SPF/DKIM/DMARC all fail. Those are hard phishing indicators, not a benign IT notice.'},
+      {text:'Likely phishing email, but no evidence yet that any account was actually compromised.', correct:false,
+        fb:'Partially right about the email — but you\'re missing the correlated login log. A successful authentication + accepted MFA push from an unrecognized device 7,900 km away happened right after this email. That\'s active compromise, not just a suspicious message.'},
+      {text:'True positive — phishing email led to credential theft and the account shows signs of active compromise.', correct:true,
+        fb:'Correct. Spoofed sender domain, failed authentication checks, an impossible-travel login, an accepted MFA push on an unrecognized device, and a suspicious mailbox rule together form a credential-compromise chain — not an isolated phishing attempt.'},
+      {text:'Spam — no further action needed beyond deleting the message.', correct:false,
+        fb:'This under-calls the severity significantly. There is a corroborated successful login and a mailbox manipulation tied to this email. Treat this as an active incident.'}
+    ]
+  },
+  {
+    title:'Step 2 — Read the Login Log Correctly',
+    sub:'Jordan says he is "still logged into my laptop right now in Columbus." What does that mean for your investigation?',
+    type:'single',
+    options:[
+      {text:'It proves the Bucharest login was a false alarm, since the real Jordan is clearly in Columbus.', correct:false,
+        fb:'The Columbus session and the Bucharest session are not mutually exclusive — an attacker who has valid credentials and an accepted MFA session can operate from anywhere while the legitimate user keeps working normally on their own device. Two concurrent sessions is itself a red flag.'},
+      {text:'It confirms two concurrent sessions exist on the same account — the legitimate user in Columbus and an unauthorized session in Bucharest — which increases confidence this is active credential misuse.', correct:true,
+        fb:'Correct. Concurrent, geographically impossible sessions on one identity is strong evidence of session/credential compromise, and it means the attacker may still have an active session right now.'},
+      {text:'It\'s irrelevant to the case and doesn\'t need to be documented.', correct:false,
+        fb:'This detail is important — it tells you the attacker\'s session may still be live, which affects how urgently you need to contain it.'}
+    ]
+  },
+  {
+    title:'Step 3 — Immediate Containment',
+    sub:'Select every action you would take right now, before doing deeper analysis. (Select all that apply.)',
+    type:'multi',
+    options:[
+      {text:'Disable the jellis@meridianfg.com account / force sign-out of all active sessions.', correct:true,
+        fb:'Cuts off attacker access immediately, including the still-live Bucharest session.'},
+      {text:'Force a password reset and invalidate existing MFA push tokens/registered devices.', correct:true,
+        fb:'The password is confirmed compromised, and the attacker\'s device is currently MFA-trusted — both need to be revoked.'},
+      {text:'Delete the malicious mailbox forwarding rule and preserve a copy of it as evidence first.', correct:true,
+        fb:'Stops ongoing data exfiltration (finance emails being forwarded externally) while keeping evidence for the investigation.'},
+      {text:'Block the sender domain and the malicious URL/IP at the email gateway and web proxy.', correct:true,
+        fb:'Prevents the same lure from landing in other mailboxes and blocks callback traffic to the phishing infrastructure.'},
+      {text:'Wait until Tier 2 confirms the account is compromised before taking any action.', correct:false,
+        fb:'Waiting here costs time the attacker can use — the evidence chain (email + headers + impossible travel + mailbox rule) already meets the bar for immediate containment by Tier 1 per most SOC playbooks.'},
+      {text:'Reformat and reissue Jordan\'s laptop immediately.', correct:false,
+        fb:'This was a credential-based web compromise, not confirmed endpoint malware. Wiping the laptop now destroys forensic evidence and isn\'t indicated yet — isolate/scan it, don\'t reimage on first response.'}
+    ]
+  },
+  {
+    title:'Step 4 — Escalation & Severity',
+    sub:'How do you classify and escalate this ticket?',
+    type:'single',
+    options:[
+      {text:'Close at Tier 1 as resolved once the account password is reset.', correct:false,
+        fb:'A confirmed compromise with data exposure risk (finance mailbox forwarding, SharePoint access) requires Tier 2/IR involvement for scope assessment — this is beyond a Tier 1 close.'},
+      {text:'Escalate to Tier 2 / Incident Response as a confirmed Business Email Compromise (BEC) / credential compromise, severity High, and notify the user\'s manager and Finance leadership given the payment-related mailbox rule.', correct:true,
+        fb:'Correct. This matches BEC precursor behavior (finance-themed forwarding rule) with confirmed unauthorized access — High severity, IR engagement, and business-side notification (Finance) because of potential fraudulent wire-transfer risk.'},
+      {text:'Escalate only to the user\'s manager; SOC involvement isn\'t needed further.', correct:false,
+        fb:'This is squarely a SOC/IR matter — unauthorized account access, data exfiltration risk, and potential fraud precursor. Manager notification should happen alongside IR escalation, not instead of it.'}
+    ]
+  },
+  {
+    title:'Step 5 — Ticket Documentation',
+    sub:'Which ticket summary best documents this case for handoff?',
+    type:'single',
+    options:[
+      {text:'"User clicked a bad link. Reset password. Closing ticket."', correct:false,
+        fb:'Too thin for a confirmed compromise — omits IOCs, timeline, and containment actions a Tier 2/IR analyst will need.'},
+      {text:'"Confirmed credential compromise via phishing (spoofed domain, SPF/DKIM/DMARC fail). Impossible-travel login + accepted MFA push from Bucharest 38 min after email delivery. Malicious mailbox forwarding rule created and removed. Account disabled, password reset, sender domain/URL blocked. Escalated to IR as High severity BEC precursor; Finance leadership notified due to payment-related targeting." ', correct:true,
+        fb:'Correct — this documents the IOCs, timeline, containment actions taken, and escalation rationale, which is exactly what Tier 2/IR and any later audit will need.'},
+      {text:'Leave the ticket blank and explain verbally to the next shift.', correct:false,
+        fb:'Verbal-only handoff loses the evidence trail. SOC tickets need to stand on their own for IR, compliance, and any later legal/insurance review.'}
+    ]
+  }
+];
+
+/* ================= STATE ================= */
+let activeTab = 0;
+let viewedTabs = new Set();
+let currentQ = 0;
+let answers = []; // per question: {selected:[idx,...], scored:bool}
+let score = 0, maxScore = 0;
+let startTime = Date.now();
+let clockInterval;
+
+/* ================= RENDER: TABS/EVIDENCE ================= */
+function renderTabs(){
+  const tabBar = document.getElementById('tabs');
+  tabBar.innerHTML = tabs.map((t,i)=>
+    `<div class="tab ${i===activeTab?'active':''} ${viewedTabs.has(i)?'viewed':''}" data-i="${i}">
+      <span class="dot"></span>${t.label}
+    </div>`).join('');
+  [...tabBar.children].forEach(el=>{
+    el.addEventListener('click',()=>{ activeTab = +el.dataset.i; viewedTabs.add(activeTab); renderTabs(); renderEvidence(); updateMeter(); });
+  });
+}
+function renderEvidence(){
+  document.getElementById('evidenceBody').innerHTML = tabs[activeTab].html;
+}
+function updateMeter(){
+  const pct = Math.round((viewedTabs.size/tabs.length)*100);
+  document.getElementById('meterFill').style.width = pct+'%';
+  document.getElementById('meterPct').textContent = pct+'%';
+  document.getElementById('evCount').textContent = `Evidence reviewed: ${viewedTabs.size} / ${tabs.length} tabs`;
+}
+
+/* ================= RENDER: QUESTIONS ================= */
+function renderDots(){
+  const d = document.getElementById('dots');
+  d.innerHTML = questions.map((_,i)=>
+    `<div class="pdot ${i<currentQ?'done':i===currentQ?'current':''}"></div>`).join('');
+}
+function renderQuestion(){
+  renderDots();
+  document.getElementById('stepLabel').textContent = `Step ${currentQ+1} / ${questions.length}`;
+  const q = questions[currentQ];
+  answers[currentQ] = answers[currentQ] || {selected:new Set(), submitted:false};
+  const area = document.getElementById('questionArea');
+
+  const optsHtml = q.options.map((o,i)=>{
+    const shape = q.type==='multi' ? '' : 'radio';
+    return `<div class="opt ${shape}" data-i="${i}"><div class="chk">${q.type==='multi'?'✓':'●'}</div><div>${o.text}</div></div>`;
+  }).join('');
+
+  area.innerHTML = `
+    <div class="q-title">${q.title}</div>
+    <div class="q-sub">${q.sub}</div>
+    <div class="hint">${q.type==='multi' ? 'Select all that apply, then submit.' : 'Choose one, then submit.'}</div>
+    <div class="opts">${optsHtml}</div>
+    <div class="feedback" id="fb"></div>
+    <div class="action-row">
+      <button class="btn secondary" id="backBtn" ${currentQ===0?'style=visibility:hidden':''}>Back</button>
+      <button class="btn" id="submitBtn">Submit</button>
+    </div>
+  `;
+
+  const optEls = [...area.querySelectorAll('.opt')];
+  const st = answers[currentQ];
+  const submitBtn = document.getElementById('submitBtn');
+
+  function refreshSelectedUI(){
+    optEls.forEach((el,i)=>{
+      el.classList.toggle('selected', st.selected.has(i));
+    });
+    submitBtn.classList.toggle('ready', st.selected.size>0 && !st.submitted);
+  }
+
+  optEls.forEach((el,i)=>{
+    el.addEventListener('click',()=>{
+      if(st.submitted) return;
+      if(q.type==='single'){ st.selected = new Set([i]); }
+      else{ st.selected.has(i) ? st.selected.delete(i) : st.selected.add(i); }
+      refreshSelectedUI();
+    });
+  });
+  refreshSelectedUI();
+
+  submitBtn.addEventListener('click',()=>{
+    if(st.submitted || st.selected.size===0) return;
+    st.submitted = true;
+    gradeQuestion(q, st, optEls);
+    submitBtn.textContent = currentQ === questions.length-1 ? 'Finish Case' : 'Next';
+    submitBtn.classList.add('ready');
+    submitBtn.onclick = ()=>{
+      if(currentQ === questions.length-1){ showDebrief(); }
+      else{ currentQ++; renderQuestion(); }
+    };
+  });
+
+  document.getElementById('backBtn').addEventListener('click',()=>{
+    if(currentQ>0){ currentQ--; renderQuestion(); }
+  });
+}
+
+function gradeQuestion(q, st, optEls){
+  const fb = document.getElementById('fb');
+  let correctCount=0, wrongPicked=0;
+  q.options.forEach((o,i)=>{
+    if(o.correct) maxScorePerQ = true;
+  });
+  const totalCorrect = q.options.filter(o=>o.correct).length;
+
+  optEls.forEach((el,i)=>{
+    const picked = st.selected.has(i);
+    const isCorrect = q.options[i].correct;
+    if(isCorrect && picked){ el.classList.add('correct'); correctCount++; }
+    else if(isCorrect && !picked){ el.classList.add('correct'); }
+    else if(!isCorrect && picked){ el.classList.add('incorrect'); wrongPicked++; }
+    el.classList.add('disabled');
+  });
+
+  // scoring: points = correct selections made - wrong selections, floor 0, out of totalCorrect
+  let pts = Math.max(0, correctCount - wrongPicked);
+  pts = Math.min(pts, totalCorrect);
+  score += pts; maxScore += totalCorrect;
+  answers[currentQ].points = pts; answers[currentQ].outOf = totalCorrect;
+
+  const perfect = (pts===totalCorrect && wrongPicked===0);
+  fb.className = 'feedback show ' + (perfect ? 'good':'mixed');
+  const chosenFeedback = q.options.filter((o,i)=>st.selected.has(i)).map(o=>o.fb).join(' ');
+  fb.innerHTML = `<div class="fh">${perfect?'✓ Solid call':'△ Partial credit'} — ${pts}/${totalCorrect} pts</div>${chosenFeedback}`;
+
+  updateSeverityBadge();
+}
+
+function updateSeverityBadge(){
+  const badge = document.getElementById('sevBadge');
+  if(currentQ>=3){
+    badge.textContent = 'SEVERITY: HIGH';
+    badge.classList.add('set');
+  } else if(currentQ>=0){
+    badge.textContent = 'SEVERITY: UNDER REVIEW';
+  }
+}
+
+/* ================= DEBRIEF ================= */
+function showDebrief(){
+  document.querySelector('.grid').style.display='none';
+  const panel = document.getElementById('debriefPanel');
+  panel.style.display='block';
+  const pct = Math.round((score/maxScore)*100);
+  let verdict;
+  if(pct>=90) verdict = 'Excellent triage instincts — you correlated weak signals into a confirmed incident and contained it fast.';
+  else if(pct>=70) verdict = 'Solid work overall, with a few gaps worth reviewing before your next live escalation.';
+  else verdict = 'This case had several signals that needed to be read together — worth a second pass through the evidence tabs.';
+
+  document.getElementById('debriefBody').innerHTML = `
+    <div class="score-hero">
+      <div class="num">${score}<span style="font-size:22px;color:var(--muted);">/${maxScore}</span></div>
+      <div class="of">POINTS · ${pct}%</div>
+      <div class="verdict">${verdict}</div>
+    </div>
+    <div class="phase-list">
+      <div class="phase"><div class="ph-title">NIST SP 800-61 · Identification</div><div class="ph-body">A single phishing report is low-signal on its own. What made this a confirmed incident was <b>correlation</b>: spoofed domain + failed SPF/DKIM/DMARC + impossible-travel login + accepted MFA push on an unrecognized device + a finance-themed mailbox rule. Tier 1's job is to notice when independent weak signals line up into one story.</div></div>
+      <div class="phase"><div class="ph-title">Containment</div><div class="ph-body">Disable/force sign-out, reset credentials, revoke trusted MFA devices, remove the malicious mailbox rule (preserving it as evidence), and block the sender domain/URL — done in that order, fast, before deep forensics.</div></div>
+      <div class="phase"><div class="ph-title">Escalation</div><div class="ph-body">Credential compromise touching a finance mailbox is a BEC precursor. That combination — not just "phishing" — is what pushes severity to High and pulls in IR plus the business owner (Finance), since the real risk is a fraudulent wire transfer, not just data exposure.</div></div>
+      <div class="phase"><div class="ph-title">Documentation</div><div class="ph-body">A good ticket carries its own evidence trail: IOCs, exact timeline, actions taken, and why. The next analyst — or an auditor months later — should never have to ask "wait, why was this High severity?"</div></div>
+    </div>
+    <div class="restart-row"><button class="btn ready" onclick="location.reload()">Run Case Again</button></div>
+  `;
+  clearInterval(clockInterval);
+}
+
+/* ================= CLOCK ================= */
+function tickClock(){
+  const s = Math.floor((Date.now()-startTime)/1000);
+  const m = String(Math.floor(s/60)).padStart(2,'0');
+  const sec = String(s%60).padStart(2,'0');
+  document.getElementById('clock').textContent = `${m}:${sec}`;
+}
+
+/* ================= INIT ================= */
+viewedTabs.add(0);
+renderTabs();
+renderEvidence();
+updateMeter();
+renderQuestion();
+clockInterval = setInterval(tickClock,1000);
+</script>
+</body>
+</html>
